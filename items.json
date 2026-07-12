@@ -1,0 +1,12 @@
+{
+  "items": [
+    { "name": "トイレットペーパー", "threshold": 4, "unit": "ロール" },
+    { "name": "ティッシュペーパー", "threshold": 2, "unit": "箱" },
+    { "name": "食器用洗剤", "threshold": 1, "unit": "本" },
+    { "name": "洗濯洗剤", "threshold": 1, "unit": "本" },
+    { "name": "ハンドソープ", "threshold": 1, "unit": "個" },
+    { "name": "シャンプー詰め替え", "threshold": 1, "unit": "袋" },
+    { "name": "ゴミ袋(45L)", "threshold": 10, "unit": "枚" },
+    { "name": "歯磨き粉", "threshold": 1, "unit": "本" }
+  ]
+}
