@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>日用品ストック棚卸し</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #FAFAF7;
+    --ink: #22303A;
+    --ink-soft: #6B7680;
+    --line: #E4E2DA;
+    --card: #FFFFFF;
+    --green: #2F6F4F;
+    --green-bg: #EAF3EE;
+    --alert: #B04A2F;
+    --alert-bg: #F8ECE7;
+    --focus: #2F6F4F;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    font-family: 'Zen Kaku Gothic New', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.6;
+    padding-bottom: 96px; /* sticky bar分 */
+  }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 0 16px; }
+
+  header { padding: 28px 0 8px; }
+  header h1 { font-size: 20px; font-weight: 700; letter-spacing: 0.02em; }
+  header p { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
+
+  .data-note {
+    font-size: 12px; color: var(--ink-soft);
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 6px 10px; margin: 12px 0 4px;
+    display: none;
+  }
+  .data-note.show { display: block; }
+
+  ul.items { list-style: none; margin-top: 12px; }
+  li.item {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .item-info { min-width: 0; flex: 1; }
+  .item-name { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+  .item-threshold { font-size: 12px; color: var(--ink-soft); }
+  .item-badge {
+    font-size: 11px; font-weight: 700;
+    border-radius: 999px; padding: 2px 8px;
+    display: inline-block; margin-top: 2px;
+    visibility: hidden;
+  }
+  .item-badge.ok { background: var(--green-bg); color: var(--green); visibility: visible; }
+  .item-badge.low { background: var(--alert-bg); color: var(--alert); visibility: visible; }
+
+  .stepper { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .stepper button {
+    width: 40px; height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--bg);
+    font-size: 20px; font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .stepper button:active { background: var(--line); }
+  .stepper input {
+    width: 52px; height: 40px;
+    text-align: center;
+    font-size: 16px; font-family: inherit;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--card);
+    color: var(--ink);
+  }
+  .stepper input:focus, .stepper button:focus-visible,
+  .bar button:focus-visible, .receipt-actions button:focus-visible {
+    outline: 2px solid var(--focus); outline-offset: 1px;
+  }
+  .stepper input::placeholder { color: #C4C9CE; }
+  /* number inputのスピナーを消す(ステッパーがあるため) */
+  .stepper input::-webkit-outer-spin-button,
+  .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .stepper input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+  .bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: rgba(250, 250, 247, 0.95);
+    backdrop-filter: blur(6px);
+    border-top: 1px solid var(--line);
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+  .bar-inner {
+    max-width: 480px; margin: 0 auto;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .bar .count { font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
+  .bar .count strong { color: var(--ink); font-size: 15px; }
+  #makeList {
+    flex: 1;
+    height: 48px;
+    border: none; border-radius: var(--radius);
+    background: var(--green); color: #fff;
+    font-family: inherit; font-size: 16px; font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #makeList:disabled { background: #B8C4BE; cursor: default; }
+  #makeList:not(:disabled):active { background: #275C42; }
+
+  /* ===== レシート風の買い物リスト ===== */
+  #result { margin-top: 8px; display: none; }
+  #result.show { display: block; }
+  .receipt {
+    background: #FFFFFF;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 20px 18px;
+    font-family: 'Menlo', 'Consolas', 'Osaka-Mono', 'MS Gothic', monospace;
+    font-size: 14px;
+    color: #2A2A2A;
+    box-shadow: 0 2px 8px rgba(34, 48, 58, 0.08);
+    position: relative;
+  }
+  .receipt::before, .receipt::after {
+    content: '';
+    position: absolute; left: 0; right: 0; height: 8px;
+    background:
+      linear-gradient(45deg, transparent 66%, #FFFFFF 66%),
+      linear-gradient(-45deg, transparent 66%, #FFFFFF 66%);
+    background-size: 12px 8px;
+    background-repeat: repeat-x;
+  }
+  .receipt::before { top: -8px; transform: rotate(180deg); }
+  .receipt::after { bottom: -8px; }
+  .receipt h2 { font-size: 14px; text-align: center; font-weight: 700; letter-spacing: 0.2em; }
+  .receipt .date { text-align: center; font-size: 12px; color: #777; margin: 2px 0 10px; }
+  .receipt hr { border: none; border-top: 1px dashed #BBB; margin: 8px 0; }
+  .receipt ul { list-style: none; }
+  .receipt li { padding: 3px 0; }
+  .receipt .total { text-align: right; font-size: 12px; color: #555; margin-top: 6px; }
+  .receipt .empty-msg { text-align: center; color: #555; padding: 8px 0; }
+
+  .receipt-actions { display: flex; gap: 10px; margin-top: 14px; }
+  .receipt-actions button {
+    flex: 1; height: 44px;
+    border-radius: var(--radius);
+    font-family: inherit; font-size: 14px; font-weight: 500;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  #copyBtn { background: var(--ink); color: #fff; border: none; }
+  #copyBtn:active { background: #101A21; }
+  #resetBtn { background: transparent; color: var(--ink-soft); border: 1px solid var(--line); }
+
+  @media (prefers-reduced-motion: no-preference) {
+    #result.show { animation: rise 0.25s ease-out; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>日用品ストック棚卸し</h1>
+    <p>残数を入力 → 発注基準量を下回った品目をリスト化</p>
+  </header>
+
+  <div class="data-note" id="dataNote">items.json が見つからないため、サンプルデータで動作しています。</div>
+
+  <ul class="items" id="itemList"></ul>
+
+  <section id="result" aria-live="polite">
+    <div class="receipt">
+      <h2>買い物リスト</h2>
+      <div class="date" id="receiptDate"></div>
+      <hr>
+      <div id="receiptBody"></div>
+      <hr>
+      <div class="total" id="receiptTotal"></div>
+    </div>
+    <div class="receipt-actions">
+      <button id="copyBtn">リストをコピー</button>
+      <button id="resetBtn">入力をクリア</button>
+    </div>
+  </section>
+</div>
+
+<div class="bar">
+  <div class="bar-inner">
+    <span class="count">入力済み <strong id="enteredCount">0</strong>/<span id="totalCount">0</span></span>
+    <button id="makeList" disabled>買い物リストを作成</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // items.json が読めない環境(ローカルプレビュー等)用のサンプルマスタ
+  var FALLBACK_ITEMS = [
+    { "name": "トイレットペーパー", "threshold": 4, "unit": "ロール" },
+    { "name": "ティッシュペーパー", "threshold": 2, "unit": "箱" },
+    { "name": "食器用洗剤", "threshold": 1, "unit": "本" },
+    { "name": "洗濯洗剤", "threshold": 1, "unit": "本" },
+    { "name": "ハンドソープ", "threshold": 1, "unit": "個" },
+    { "name": "シャンプー詰め替え", "threshold": 1, "unit": "袋" },
+    { "name": "ゴミ袋(45L)", "threshold": 10, "unit": "枚" },
+    { "name": "歯磨き粉", "threshold": 1, "unit": "本" }
+  ];
+
+  var items = [];          // {name, threshold}
+  var stock = {};          // name -> number(入力値)。未入力はキーなし
+
+  var $list = document.getElementById('itemList');
+  var $entered = document.getElementById('enteredCount');
+  var $total = document.getElementById('totalCount');
+  var $make = document.getElementById('makeList');
+  var $result = document.getElementById('result');
+  var $receiptBody = document.getElementById('receiptBody');
+  var $receiptDate = document.getElementById('receiptDate');
+  var $receiptTotal = document.getElementById('receiptTotal');
+  var $copy = document.getElementById('copyBtn');
+  var $reset = document.getElementById('resetBtn');
+  var $note = document.getElementById('dataNote');
+
+  // ---- マスタ読み込み ----
+  fetch('./items.json', { cache: 'no-store' })
+    .then(function (res) {
+      if (!res.ok) throw new Error('not found');
+      return res.json();
+    })
+    .then(function (json) {
+      var arr = Array.isArray(json) ? json : json.items;
+      if (!Array.isArray(arr) || arr.length === 0) throw new Error('bad format');
+      items = arr.filter(function (it) {
+        return it && typeof it.name === 'string' && typeof it.threshold === 'number';
+      });
+      if (items.length === 0) throw new Error('bad format');
+      render();
+    })
+    .catch(function () {
+      items = FALLBACK_ITEMS;
+      $note.classList.add('show');
+      render();
+    });
+
+  // ---- 一覧描画 ----
+  function render() {
+    $list.innerHTML = '';
+    items.forEach(function (it, i) {
+      var li = document.createElement('li');
+      li.className = 'item';
+
+      var info = document.createElement('div');
+      info.className = 'item-info';
+      var nm = document.createElement('div');
+      nm.className = 'item-name';
+      nm.textContent = it.name;
+      var th = document.createElement('div');
+      th.className = 'item-threshold';
+      th.textContent = '発注基準量: ' + it.threshold + (it.unit || '');
+      var badge = document.createElement('span');
+      badge.className = 'item-badge';
+      badge.id = 'badge-' + i;
+      badge.textContent = '\u00A0';
+      info.appendChild(nm);
+      info.appendChild(th);
+      info.appendChild(badge);
+
+      var stepper = document.createElement('div');
+      stepper.className = 'stepper';
+
+      var minus = document.createElement('button');
+      minus.type = 'button';
+      minus.textContent = '−';
+      minus.setAttribute('aria-label', it.name + ' の残数を減らす');
+
+      var input = document.createElement('input');
+      input.type = 'number';
+      input.inputMode = 'numeric';
+      input.min = '0';
+      input.placeholder = '−';
+      input.id = 'input-' + i;
+      input.setAttribute('aria-label', it.name + ' の残数');
+
+      var plus = document.createElement('button');
+      plus.type = 'button';
+      plus.textContent = '＋';
+      plus.setAttribute('aria-label', it.name + ' の残数を増やす');
+
+      minus.addEventListener('click', function () { step(i, -1); });
+      plus.addEventListener('click', function () { step(i, +1); });
+      input.addEventListener('input', function () { onInput(i); });
+
+      stepper.appendChild(minus);
+      stepper.appendChild(input);
+      stepper.appendChild(plus);
+
+      li.appendChild(info);
+      li.appendChild(stepper);
+      $list.appendChild(li);
+    });
+    $total.textContent = items.length;
+    updateSummary();
+  }
+
+  // ---- 入力処理 ----
+  function step(i, delta) {
+    var input = document.getElementById('input-' + i);
+    var current = (items[i].name in stock) ? stock[items[i].name] : null;
+    var next;
+    if (current === null) {
+      next = Math.max(0, delta); // 未入力から−なら0、＋なら1…ではなく0/1
+    } else {
+      next = Math.max(0, current + delta);
+    }
+    input.value = next;
+    onInput(i);
+  }
+
+  function onInput(i) {
+    var name = items[i].name;
+    var input = document.getElementById('input-' + i);
+    var raw = input.value.trim();
+    if (raw === '' || isNaN(Number(raw)) || Number(raw) < 0) {
+      delete stock[name]; // 空欄・不正値は「未入力」扱いに戻す
+      setBadge(i, null);
+    } else {
+      var v = Math.floor(Number(raw));
+      stock[name] = v;
+      setBadge(i, v < items[i].threshold ? 'low' : 'ok');
+    }
+    updateSummary();
+  }
+
+  function setBadge(i, state) {
+    var badge = document.getElementById('badge-' + i);
+    badge.className = 'item-badge' + (state ? ' ' + state : '');
+    badge.textContent = state === 'low' ? '要補充' : state === 'ok' ? 'OK' : '\u00A0';
+  }
+
+  function updateSummary() {
+    var n = Object.keys(stock).length;
+    $entered.textContent = n;
+    $make.disabled = (n === 0);
+  }
+
+  // ---- リスト作成 ----
+  var lastListText = '';
+
+  $make.addEventListener('click', function () {
+    var lows = items.filter(function (it) {
+      return (it.name in stock) && stock[it.name] < it.threshold;
+    });
+
+    var now = new Date();
+    var dateStr = now.getFullYear() + '/' +
+      String(now.getMonth() + 1).padStart(2, '0') + '/' +
+      String(now.getDate()).padStart(2, '0');
+    $receiptDate.textContent = dateStr;
+
+    $receiptBody.innerHTML = '';
+    if (lows.length === 0) {
+      var p = document.createElement('p');
+      p.className = 'empty-msg';
+      p.textContent = '補充が必要な品目はありません';
+      $receiptBody.appendChild(p);
+      $receiptTotal.textContent = '入力 ' + Object.keys(stock).length + ' 品目 / 不足 0 品目';
+      lastListText = '';
+      $copy.style.display = 'none';
+    } else {
+      var lineOf = function (it) {
+        var qty = it.threshold - stock[it.name]; // 基準量との差分を埋める
+        return '・' + it.name + ' × ' + qty + (it.unit || '');
+      };
+      var ul = document.createElement('ul');
+      lows.forEach(function (it) {
+        var li = document.createElement('li');
+        li.textContent = lineOf(it);
+        ul.appendChild(li);
+      });
+      $receiptBody.appendChild(ul);
+      $receiptTotal.textContent = '入力 ' + Object.keys(stock).length + ' 品目 / 不足 ' + lows.length + ' 品目';
+      lastListText = '【買い物リスト】' + dateStr + '\n' +
+        lows.map(lineOf).join('\n');
+      $copy.style.display = '';
+    }
+
+    $result.classList.add('show');
+    $result.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  // ---- コピー ----
+  $copy.addEventListener('click', function () {
+    if (!lastListText) return;
+    var done = function () {
+      var orig = $copy.textContent;
+      $copy.textContent = 'コピーしました ✓';
+      setTimeout(function () { $copy.textContent = orig; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lastListText).then(done).catch(function () {
+        legacyCopy(lastListText); done();
+      });
+    } else {
+      legacyCopy(lastListText); done();
+    }
+  });
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // ---- クリア ----
+  $reset.addEventListener('click', function () {
+    stock = {};
+    items.forEach(function (_, i) {
+      document.getElementById('input-' + i).value = '';
+      setBadge(i, null);
+    });
+    $result.classList.remove('show');
+    updateSummary();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+})();
+</script>
+</body>
+</html>
